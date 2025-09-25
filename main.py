@@ -1,6 +1,7 @@
 import os
 import kagglehub
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from transformers import AutoModelForCausalLM, GemmaTokenizer
 from dotenv import load_dotenv
@@ -25,6 +26,14 @@ app = FastAPI(
     description="Uma API para interagir com modelos de linguagem do Kaggle Hub."
 )
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 # --- Carregamento do Modelo LLM ---
 # Baixa e carrega o modelo. Isso pode levar algum tempo na primeira execução.
 print("Carregando o modelo Gemma do Kaggle Hub...")
@@ -33,13 +42,20 @@ tokenizer = GemmaTokenizer.from_pretrained(MODEL_PATH)
 model = AutoModelForCausalLM.from_pretrained(MODEL_PATH, device_map="auto", dtype="auto")
 print("Modelo carregado com sucesso.")
 
+system_prompt = (
+    "Você é um assistente prestativo e direto. "
+    "Responda à pergunta do usuário de forma clara e objetiva."
+)
+
 # --- Definição do Endpoint da API ---
 @app.post("/generate", summary="Gera texto a partir de um prompt")
 async def generate_text(request: PromptRequest):
     try:
         print("Gerando texto para o prompt:", request.prompt)
 
-        inputs = tokenizer(request.prompt, return_tensors="pt").to(model.device)
+        final_prompt = f"{system_prompt}\n\nPERGUNTA: {request.prompt}\nRESPOSTA:"
+
+        inputs = tokenizer(final_prompt, return_tensors="pt").to(model.device)
 
         output = model.generate(
             **inputs,
